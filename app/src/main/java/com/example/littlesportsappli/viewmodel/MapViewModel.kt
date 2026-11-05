@@ -18,7 +18,12 @@ class MapViewModel(application: Application) : AndroidViewModel(application) {
 
     fun fetchLocation() {
         viewModelScope.launch {
-            _currentLocation.value = repository.getCurrentLocation()
+            try {
+                val loc = repository.getCurrentLocation()
+                _currentLocation.value = loc
+            } catch (e: Exception) {
+                _currentLocation.value = null
+            }
         }
     }
 }
