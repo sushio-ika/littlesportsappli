@@ -6,6 +6,7 @@ import com.google.android.gms.location.LocationServices
 import com.google.android.gms.maps.model.LatLng
 import kotlinx.coroutines.tasks.await
 
+// 現在地を取得する処理
 class LocationRepository(context: Context) {
     private val fusedLocationClient = LocationServices.getFusedLocationProviderClient(context)
 

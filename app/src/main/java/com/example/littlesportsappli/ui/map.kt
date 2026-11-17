@@ -4,6 +4,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -26,8 +27,17 @@ fun MapScreen(viewModel: MapViewModel = viewModel()) {
         if (permissionGranted) viewModel.fetchLocation()
     }
 
+    // 練習用：お天気API
+    /*LaunchedEffect(location) {
+        location?.let {
+            viewModel.loadWeather(it.latitude, it.longitude)
+        }
+    }*/
+
     // 縦向きに要素を並べる
-    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+    Column(modifier = Modifier
+        .fillMaxSize()
+        .padding(16.dp)) {
         // 横向きに要素を並べる
         Row(modifier = Modifier
             .fillMaxWidth()
@@ -68,14 +78,64 @@ fun MapScreen(viewModel: MapViewModel = viewModel()) {
                 val cameraPositionState = rememberCameraPositionState {
                     position = CameraPosition.fromLatLngZoom(location!!, 15f)
                 }
+                val routePoints by viewModel.routePoints.collectAsState()
                 GoogleMap(
                     modifier = Modifier.fillMaxSize(),
                     cameraPositionState = cameraPositionState,
                     properties = MapProperties(isMyLocationEnabled = true)
-                )
+                ) {
+                    // ルートが存在すれば線を描画する
+                    if (routePoints.isNotEmpty()) {
+                        Polyline(
+                            points = routePoints,
+                            color = androidx.compose.ui.graphics.Color.Blue,
+                            width = 10f,
+                            jointType = com.google.android.gms.maps.model.JointType.ROUND
+                        )
+
+                        // 経由地にマーカーを置くことも可能
+                        routePoints.forEachIndexed { index, latLng ->
+                            if (index != 0 && index != routePoints.lastIndex) {
+                                Marker(
+                                    state = MarkerState(position = latLng),
+                                    title = "経由地 $index",
+                                    alpha = 0.6f
+                                )
+                            }
+                        }
+                    }
+                }
             } else {
                 Text("読み込み中または権限なし...")
             }
         }
+        Button(
+            onClick = {
+                viewModel.createWalkingRoute(2.0)
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("ルートを探す")
+        }
+
+        // 練習用：お天気API
+        /*Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 16.dp)
+        ) {
+            val weather by viewModel.weatherData
+            if (weather != null) {
+                Card(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text(text = "場所: ${weather!!.cityName}")
+                        Text(text = "温度: ${weather!!.main.temp}℃")
+                        Text(text = "天気: ${weather!!.weather.firstOrNull()?.description ?: "不明"}")
+                    }
+                }
+            } else if (location != null) {
+                Text("天気を読み込み中...")
+            }
+        }*/
     }
 }
