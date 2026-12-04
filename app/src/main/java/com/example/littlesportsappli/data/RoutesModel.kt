@@ -1,7 +1,5 @@
 package com.example.littlesportsappli.data
 
-import com.google.gson.annotations.SerializedName
-
 /*リクエスト*/
 data class RoutesRequest(
     val origin: Waypoint,
@@ -16,7 +14,8 @@ data class RoutesRequest(
 
 // 地点情報を包むクラス
 data class Waypoint(
-    val location: WaypointLocation
+    val location: WaypointLocation,
+    val via: Boolean = false
 )
 
 // 座標情報を包むクラス
@@ -42,8 +41,7 @@ data class Route (
     val duration: String,
     val staticDuration: String,
     val polyline: Polyline,
-    //val legs: List<Leg>,
-    //val viewport: Viewport
+    val legs: List<Leg>,
 )
 
 // ルートを地図に表示するための文字列
@@ -53,22 +51,18 @@ data class Polyline (
 
 // 経路の各部分
 data class Leg (
-    val distanceMeters: Int,
-    val duration: String,
     val steps: List<Step>
 )
 
 // 経路の各部分ごとの情報
 data class Step (
-    val distanceMeters: Int,
-    val duration: String,
-    val polyline: Polyline
+    val navigationInstruction: Navigation?
 )
 
-// ルート全体が綺麗に収まる座標の範囲
-data class Viewport (
-    val low: LatLng,
-    val high: LatLng
+data class Navigation(
+    val distanceMeters: Int,
+    val duration: String,
+    val instructions: String
 )
 
 // 座標

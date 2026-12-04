@@ -30,6 +30,12 @@ class MapViewModel(application: Application) : AndroidViewModel(application) {
     val distance = _distance.asStateFlow()
     private val _duration = MutableStateFlow("")
     val duration = _duration.asStateFlow()
+    private val _navigation = MutableStateFlow<List<RouteRepository.NavStep>>(emptyList())
+    val navigation = _navigation.asStateFlow()
+
+    // 運動種別
+    private val _type = MutableStateFlow("")
+    val type = _type.asStateFlow()
 
     fun fetchLocation() {
         viewModelScope.launch {
@@ -42,13 +48,37 @@ class MapViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    // 距離を引数としてルートを生成
     fun createRoute(targetMeter: Double) {
         val startPos = currentLocation.value ?: return // 現在地がない場合は中断
+
         viewModelScope.launch {
             // BuildConfig.MAPS_API_KEY を使用
-            val route = routeRepository.generateLoopRoute(
-                start = startPos,
+            val route = routeRepository.generateDistanceRoute(
+                startLatLng = startPos,
                 targetDistanceMeter = targetMeter,
+                apiKey = BuildConfig.MAP_API_KEY
+            )
+            _walkingRoute.value = route?.points
+            _distance.value = route?.distance?.toDouble() ?: 0.0
+            _duration.value = route?.duration ?: ""
+            _navigation.value = route?.navigation ?: emptyList()
+            Log.d("MapViewModel", "Route: $route")
+        }
+    }
+
+    // 時間を引数としてルートを生成
+    fun createRoute(targetTime: Int) {
+        val startPos = currentLocation.value ?: return // 現在地がない場合は中断
+        val type = type.value ?: return // タイプがない場合は中断
+
+        viewModelScope.launch {
+            // BuildConfig.MAPS_API_KEY を使用
+            val route = routeRepository.generateTimeRoute(
+                startLatLng = startPos,
+                targetTime = targetTime,
+                //type = type,
+                type = "walk",
                 apiKey = BuildConfig.MAP_API_KEY
             )
             _walkingRoute.value = route
