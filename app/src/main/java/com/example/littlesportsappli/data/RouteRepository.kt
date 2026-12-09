@@ -4,6 +4,8 @@ import android.util.Log
 import com.google.maps.android.PolyUtil
 import com.google.maps.android.SphericalUtil
 import com.google.android.gms.maps.model.LatLng
+import kotlin.text.replace
+import kotlin.text.toIntOrNull
 import com.google.android.gms.maps.model.LatLng as GoogleLatLng
 
 class RouteRepository(private val apiService: apiInterface) {
@@ -12,16 +14,19 @@ class RouteRepository(private val apiService: apiInterface) {
     val JOGGING = 120
     val RUNNING = 150
 
-    val field_mask = "routes.distanceMeters,routes.duration,routes.staticDuration,routes.polyline.encodedPolyline,routes.legs.steps.navigationInstruction"
+    val field_mask = "routes.distanceMeters,routes.duration,routes.staticDuration,routes.polyline.encodedPolyline,routes.legs.steps,routes.legs.steps.navigationInstruction"
 
     data class NavStep(
+        val maneuver: String,
         val instructions: String,
         val distance: Int,
+        val duration: Int,
+        val location: LatLng = LatLng(0.0, 0.0)
     )
     data class RouteDetail(
         val points: List<LatLng>,
         val distance: Int,
-        val duration: String,
+        val duration: Int?,
         val navigation: List<NavStep>
     )
 
@@ -32,7 +37,7 @@ class RouteRepository(private val apiService: apiInterface) {
         apiKey: String
     ): RouteDetail? {
         val waypoints = mutableListOf<LatLng>()
-        val sideLength = targetDistanceMeter / 12 // 正三角形の1辺
+        val sideLength = targetDistanceMeter / 6 - (targetDistanceMeter / 16) // 正六角形の1辺
 
         // ランダムな開始角度 (0〜360度)
         val randomAngle = (0..360).random().toDouble()
@@ -40,9 +45,9 @@ class RouteRepository(private val apiService: apiInterface) {
         // 中継点を計算
         val wp1 = SphericalUtil.computeOffset(startLatLng, sideLength, randomAngle)
         val wp2 = SphericalUtil.computeOffset(wp1, sideLength, randomAngle + 60.0)
-        val wp3 = SphericalUtil.computeOffset(wp2, sideLength, randomAngle + 60.0)
-        val wp4 = SphericalUtil.computeOffset(wp3, sideLength, randomAngle + 60.0)
-        val wp5 = SphericalUtil.computeOffset(wp4, sideLength, randomAngle + 60.0)
+        val wp3 = SphericalUtil.computeOffset(wp2, sideLength, randomAngle + 120.0)
+        val wp4 = SphericalUtil.computeOffset(wp3, sideLength, randomAngle + 180.0)
+        val wp5 = SphericalUtil.computeOffset(wp4, sideLength, randomAngle + 240.0)
 
         waypoints.add(wp1)
         waypoints.add(wp2)
@@ -59,14 +64,21 @@ class RouteRepository(private val apiService: apiInterface) {
 
             // 距離の判定
             val distance = route.distanceMeters.toDouble()
-            if (distance in (targetDistanceMeter * 0.8)..(targetDistanceMeter * 1.2)) {
+            // if (distance in (targetDistanceMeter * 0.8)..(targetDistanceMeter * 1.2)) {
                 val points = decodePolyline(route.polyline.encodedPolyline)
+                val sec = route.duration.replace("s", "").toIntOrNull()
                 val instructions = route.legs.flatMap { leg ->
                     leg.steps.mapNotNull { step ->
                         step.navigationInstruction?.let { nav ->
+                            val stepSec = step.duration?.replace("s", "")?.toIntOrNull() ?: 0
+                            val location = decodePolyline(step.polyline.encodedPolyline)
+                            Log.d("RouteRepository", "location: $location")
                             NavStep(
+                                maneuver = translateManeuver(nav.maneuver),
                                 instructions = nav.instructions,
-                                distance = nav.distanceMeters,
+                                distance = step.distanceMeters ?: 0,
+                                duration = stepSec,
+                                location = location.firstOrNull() ?: LatLng(0.0, 0.0)
                             )
                         }
                     }
@@ -75,10 +87,10 @@ class RouteRepository(private val apiService: apiInterface) {
                 return RouteDetail(
                     points = points,
                     distance = route.distanceMeters,
-                    duration = route.duration,
+                    duration = sec,
                     navigation = instructions
                 )
-            }
+            // }
         } catch (e: Exception) {
             e.printStackTrace()
             Log.e("RouteRepository", "API Error: ${e.message}")
@@ -135,6 +147,22 @@ class RouteRepository(private val apiService: apiInterface) {
         }
     }
 
+    private fun translateManeuver(english: String): String {
+        // レスポンスのルート案内を日本語に変換
+        return when(english) {
+            "DEPART" -> "出発"
+            "ARRIVE" -> "到着"
+            "HEADING" -> "進行方向"
+            "TURN_LEFT" -> "左折"
+            "TURN_RIGHT" -> "右折"
+            "TURN_SHARP_LEFT" -> "急左折"
+            "TURN_SHARP_RIGHT" -> "急右折"
+            "TURN_SLIGHT_LEFT" -> "緩左折"
+            "TURN_SLIGHT_RIGHT" -> "緩右折"
+            else -> english
+        }
+    }
+
     private fun decodePolyline(encodedPath: String): List<GoogleLatLng> {
         // Polyline をデコードする関数
         return PolyUtil.decode(encodedPath)
@@ -145,17 +173,17 @@ class RouteRepository(private val apiService: apiInterface) {
         waypoints: List<LatLng>
     ): RoutesRequest {
         // LatLng を Waypoint 形式に変換
-        fun toWaypoint(latLng: LatLng) = Waypoint(
+        fun toWaypoint(latLng: LatLng, isVia: Boolean) = Waypoint(
             location = WaypointLocation(
                 latLng = RequestLatLng(latLng.latitude, latLng.longitude)
             ),
-            via = false
+            via = isVia
         )
 
         return RoutesRequest(
-            origin = toWaypoint(start),
-            destination = toWaypoint(start),
-            intermediates = waypoints.map { toWaypoint(it) },
+            origin = toWaypoint(start, false),
+            destination = toWaypoint(start, false),
+            intermediates = waypoints.map { toWaypoint(it, true) },
             travelMode = "WALK"
         )
     }

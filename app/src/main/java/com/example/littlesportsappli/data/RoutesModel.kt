@@ -56,12 +56,14 @@ data class Leg (
 
 // 経路の各部分ごとの情報
 data class Step (
-    val navigationInstruction: Navigation?
+    val distanceMeters: Int?,
+    val duration: String?,
+    val polyline: Polyline,
+    val navigationInstruction: Navigation?,
 )
 
 data class Navigation(
-    val distanceMeters: Int,
-    val duration: String,
+    val maneuver: String,
     val instructions: String
 )
 
