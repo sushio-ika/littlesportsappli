@@ -19,59 +19,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-// ===== 全体(下のタブ) =====
-@Composable
-fun AppRoot() {
-    var selected by remember { mutableIntStateOf(0) }
-
-    Scaffold(
-        bottomBar = {
-            NavigationBar {
-                NavigationBarItem(
-                    selected = selected == 0,
-                    onClick = { selected = 0 },
-                    icon = { Icon(Icons.Default.Home, contentDescription = null) },
-                    label = { Text("ホーム") }
-                )
-                NavigationBarItem(
-                    selected = selected == 1,
-                    onClick = { selected = 1 },
-                    icon = { Icon(Icons.Default.Place, contentDescription = null) },
-                    label = { Text("コース") }
-                )
-                NavigationBarItem(
-                    selected = selected == 2,
-                    onClick = { selected = 2 },
-                    icon = { Icon(Icons.Default.Star, contentDescription = null) },
-                    label = { Text("ごほうび") }
-                )
-                NavigationBarItem(
-                    selected = selected == 3,
-                    onClick = { selected = 3 },
-                    icon = { Icon(Icons.Default.Settings, contentDescription = null) },
-                    label = { Text("設定") }
-                )
-                NavigationBarItem(
-                    selected = selected == 4,
-                    onClick = { selected = 4 },
-                    icon = { Icon(Icons.Default.DirectionsWalk, contentDescription = null) },
-                    label = { Text("フレンド") }
-                )
-            }
-        }
-    ) { padding ->
-        Box(modifier = Modifier.padding(padding)) {
-            when (selected) {
-                0 -> HomeScreen()
-                1 -> CourseScreen()
-                2 -> RewardScreen()
-                3 -> SettingsScreen()
-                else -> friendScreen()
-            }
-        }
-    }
-}
-
 // ===== 共通の部品(カード1枚) =====
 @Composable
 fun RowCard(title: String, sub: String, right: String = "") {
@@ -323,11 +270,4 @@ fun SettingsScreen() {
 // ===== 5. フレンド =====
 fun friendScreen() {
 
-}
-
-// ===== プレビュー(実行しなくても画面が見られる) =====
-@Preview(showBackground = true)
-@Composable
-fun AppRootPreview() {
-    AppRoot()
 }
