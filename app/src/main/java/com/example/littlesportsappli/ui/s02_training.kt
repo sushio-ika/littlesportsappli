@@ -2,6 +2,7 @@ package com.example.littlesportsappli.ui
 
 import android.content.Context
 import android.graphics.Bitmap
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,24 +17,27 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
-import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.example.littlesportsappli.R
 import com.example.littlesportsappli.viewmodel.MapViewModel
@@ -52,10 +56,30 @@ import com.google.maps.android.compose.Marker
 import com.google.maps.android.compose.MarkerState
 import com.google.maps.android.compose.Polyline
 import com.google.maps.android.compose.rememberCameraPositionState
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TrainingScreen(viewModel: MapViewModel = viewModel(), navController: NavController) {
+fun TrainingScreen(viewModel: MapViewModel, navController: NavController) {
+    val context = LocalContext.current
+
+    // 通知権限のリクエスト
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+        onResult = { isGranted ->
+            if (isGranted) {
+                // 許可されたらサービスを開始（すでに開始している場合はそのままでOK）
+                viewModel.startTrainingService()
+            }
+        }
+    )
+
     val permissionGranted = rememberLocationPermissionState()   // 位置情報権限
     val location by viewModel.currentLocation.collectAsState()  // 現在地
     val routePoints by viewModel.walkingRoute.collectAsState()  // ルートのポイント
@@ -66,26 +90,22 @@ fun TrainingScreen(viewModel: MapViewModel = viewModel(), navController: NavCont
     val distance by viewModel.distance.collectAsState()
     val duration by viewModel.duration.collectAsState()
 
-    val context = LocalContext.current
+    val trainingDistance by viewModel.trainingDistance.collectAsState()
+    val trainingDuration by viewModel.trainingDuration.collectAsState()
+    val isArrived by viewModel.isArrived.collectAsState()
 
-    // 権限が得られたら位置取得
-    LaunchedEffect(permissionGranted) {
-        if (permissionGranted) {
-            viewModel.fetchLocation()
-            viewModel.startTracking()
-        }
-    }
+    var showDialog by remember { mutableStateOf(false) }
 
-    // カメラ設定
-    LaunchedEffect(location, direction) {
+    // ルート全体が収まるようにズーム調整
+    LaunchedEffect(location) {
         location?.let {
             cameraPositionState.animate(
                 update = CameraUpdateFactory.newCameraPosition(
                     CameraPosition.builder()
                         .target(it)
-                        .zoom(17f)
-                        .bearing(direction)
-                        .tilt(45f)
+                        .zoom(17f)      // ズームレベル
+                        .bearing(direction) // 進行方向に合わせる
+                        .tilt(45f)      // 少し斜めにする（ナビ感が出る）
                         .build()
                 ),
                 durationMs = 1000
@@ -93,14 +113,28 @@ fun TrainingScreen(viewModel: MapViewModel = viewModel(), navController: NavCont
         }
     }
 
-    // ルート全体が収まるようにズーム調整
-    LaunchedEffect(routePoints) {
-        if (!routePoints.isNullOrEmpty()) {
-            val boundsBuilder = LatLngBounds.builder()
-            routePoints?.forEach { boundsBuilder.include(it) }
-            cameraPositionState.animate(
-                CameraUpdateFactory.newLatLngBounds(boundsBuilder.build(), 100)
-            )
+    LaunchedEffect(Unit) {
+        viewModel.startLocationUpdates()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val hasPermission = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+
+            if (!hasPermission) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
+
+    // 到着フラグが立ったら結果画面へ
+    LaunchedEffect(isArrived) {
+        if (isArrived) {
+            viewModel.stopTrainingService()
+            navController.navigate("result") {
+                // スタックをクリア（戻るボタンで戻れなくする）
+                popUpTo("training") { inclusive = true }
+            }
         }
     }
 
@@ -115,11 +149,15 @@ fun TrainingScreen(viewModel: MapViewModel = viewModel(), navController: NavCont
                 .fillMaxWidth()
                 .padding(16.dp)
         ) {
+            val meter = distance.toInt()
             val min = duration / 60
             val sec = duration % 60
-            Text(text = "合計距離: $distance m", modifier = Modifier.weight(1f))
+            Text(text = "合計距離: $meter m", modifier = Modifier.weight(1f))
             Text(text = "予想時間: $min 分 $sec 秒", modifier = Modifier.weight(1f))
         }
+
+        Text(text = "歩いた距離: ${trainingDistance.toInt()} m", modifier = Modifier.padding(bottom = 8.dp))
+        Text(text = "経過時間: ${trainingDuration} 秒", modifier = Modifier.padding(bottom = 8.dp))
 
         // 次の案内を表示
         Surface(
@@ -146,7 +184,7 @@ fun TrainingScreen(viewModel: MapViewModel = viewModel(), navController: NavCont
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(3f / 4f)
+                .weight(1f)
                 .clip(RoundedCornerShape(16.dp)) // 角を丸くする
                 .border(1.dp, Color.LightGray, RoundedCornerShape(16.dp))
         ) {
@@ -155,7 +193,7 @@ fun TrainingScreen(viewModel: MapViewModel = viewModel(), navController: NavCont
                     modifier = Modifier.fillMaxSize(),
                     cameraPositionState = cameraPositionState,
                     properties = MapProperties(isMyLocationEnabled = true),
-                    uiSettings = MapUiSettings(zoomControlsEnabled = false) // シンプルにするため
+                    uiSettings = MapUiSettings(zoomControlsEnabled = false)
                 ) {
                     // ルートが見つかった場合に線を描く
                     routePoints?.let { points ->
@@ -168,6 +206,7 @@ fun TrainingScreen(viewModel: MapViewModel = viewModel(), navController: NavCont
                             endCap = RoundCap()
                         )
 
+                        val cycle = navigation.size / 5 // 1ルートで5回分ボーナス
                         navigation.forEachIndexed { index, step ->
                             // 次の曲がり角を小さな円（ドット）で表示する
                             Circle(
@@ -178,15 +217,14 @@ fun TrainingScreen(viewModel: MapViewModel = viewModel(), navController: NavCont
                                 strokeWidth = 2f
                             )
 
-                            // 最初の数ステップ、または重要な地点にだけマーカーを置く場合
-                            if (index % 5 == 0) {
+                            // ルート中5回ほどボーナスゾーン設置
+                            if (index % cycle == 0 && index != 0) {
                                 Marker(
                                     state = MarkerState(position = step.location),
                                     title = "10ポイント",
-                                    snippet = step.instructions,
                                     icon = bitmapDescriptorFromVector(
                                         context,
-                                        R.drawable.outline_award_star_24
+                                        R.drawable.star
                                     ) // XMLアイコンを指定
                                 )
                             }
@@ -224,6 +262,7 @@ fun TrainingScreen(viewModel: MapViewModel = viewModel(), navController: NavCont
             modifier = Modifier
                 .fillMaxWidth()
                 .height(150.dp) // リストの高さを固定
+                .weight(1f)
                 .padding(top = 8.dp)
         ) {
             items(navigation) { step ->
@@ -238,12 +277,33 @@ fun TrainingScreen(viewModel: MapViewModel = viewModel(), navController: NavCont
             }
         }
 
-        // ルート作成ボタン
+        // 運動終了ボタン
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
             Button(onClick = {
-                navController.navigate("result")
+                showDialog = true
             }) {
                 Text("運動終了")
+            }
+            if (showDialog) {
+                AlertDialog(
+                    onDismissRequest = { showDialog = false }, // 枠外をタップしたとき
+                    title = { Text(text = "確認") },
+                    text = { Text(text = "本当に運動を終了しますか？") },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            // OK時の処理
+                            showDialog = false
+                            viewModel.changeArrived(true)
+                        }) {
+                            Text("OK")
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showDialog = false }) {
+                            Text("キャンセル")
+                        }
+                    }
+                )
             }
         }
     }

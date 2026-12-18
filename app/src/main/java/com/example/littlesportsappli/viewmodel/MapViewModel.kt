@@ -2,8 +2,9 @@ package com.example.littlesportsappli.viewmodel
 
 import android.app.Application
 import android.location.Location
-import android.util.Log
 import android.speech.tts.TextToSpeech
+import android.util.Log
+import androidx.compose.ui.geometry.isEmpty
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import java.util.Locale
@@ -15,6 +16,10 @@ import com.google.android.gms.maps.model.LatLng
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+
+import android.content.Intent
+import com.example.littlesportsappli.service.LocationTrackingService
+
 
 class MapViewModel(application: Application) : AndroidViewModel(application), TextToSpeech.OnInitListener {
     private val locationRepository = LocationRepository(application.applicationContext)
@@ -46,10 +51,31 @@ class MapViewModel(application: Application) : AndroidViewModel(application), Te
     private val _type = MutableStateFlow<String?>("walk")
     val type = _type.asStateFlow()
 
-
     // 音声案内
     private var tts: TextToSpeech? = null
     private var lastSpokenInstruction: String? = null
+
+    // 獲得ポイント
+    private val _points = MutableStateFlow(0)
+    val points = _points.asStateFlow()
+
+    /* フラグ */
+    // 検索状態
+    private val _isLoading = MutableStateFlow(false)
+    val isLoading = _isLoading.asStateFlow()
+    // 到着状態
+    private val _isArrived = MutableStateFlow(false)
+    val isArrived = _isArrived.asStateFlow()
+
+    // サービスから取得するデータ
+    val isTracking = LocationTrackingService.isRunning.asStateFlow()
+    // 実際の距離・時間データ
+    val trainingDistance = LocationTrackingService.distance.asStateFlow()
+    val trainingDuration = LocationTrackingService.timeSeconds.asStateFlow()
+    // 実際に歩いた軌跡
+    val walkingRouteHistory = LocationTrackingService.walkingRoute.asStateFlow()
+
+
 
     init {
         tts = TextToSpeech(application.applicationContext, this)
@@ -82,27 +108,42 @@ class MapViewModel(application: Application) : AndroidViewModel(application), Te
         }
     }
 
-    fun startTracking() {
+    // サービスを開始する関数
+    fun startTrainingService() {
+        val intent = Intent(getApplication(), LocationTrackingService::class.java)
+        getApplication<Application>().startForegroundService(intent)
+        // 初期化が必要な場合はここで reset 処理を行う
+        LocationTrackingService.distance.value = 0f
+        LocationTrackingService.timeSeconds.value = 0
+        LocationTrackingService.walkingRoute.value = emptyList()
+    }
+
+    // サービスを停止する関数
+    fun stopTrainingService() {
+        val intent = Intent(getApplication(), LocationTrackingService::class.java)
+        getApplication<Application>().stopService(intent)
+    }
+
+    // 既存の startTracking は「地図上の現在地表示」のみに専念させる
+    fun startLocationUpdates() {
         viewModelScope.launch {
-            // LocationRepository に Flow を返す startTracking を追加している想定
             locationRepository.getLocationUpdates().collect { location ->
                 val newLatLng = LatLng(location.latitude, location.longitude)
                 _currentLocation.value = newLatLng
-                _direction.value = location.bearing // 進行方向を更新
+                _direction.value = location.bearing
 
-                // 2. 進行状況を計算
+                // ナビゲーション判定は現在地が更新されるたびに行う
                 updateProgress(newLatLng)
             }
         }
     }
 
+    // updateProgress 内の到着判定でサービスを止める
     fun updateProgress(userLocation: LatLng) {
         val currentSteps = _navigation.value.toMutableList()
         if (currentSteps.isEmpty()) return
 
         val nextStep = currentSteps.first()
-
-        // 次の曲がり角との距離を計算
         val results = FloatArray(1)
         Location.distanceBetween(
             userLocation.latitude, userLocation.longitude,
@@ -111,27 +152,25 @@ class MapViewModel(application: Application) : AndroidViewModel(application), Te
         )
         val distanceToNextTurn = results[0]
 
-        // 到着判定 (例えば20m以内に近づいたら次のステップへ)
-        if (distanceToNextTurn < 20.0) {
+        if (distanceToNextTurn < 15.0) {
             currentSteps.removeAt(0)
             _navigation.value = currentSteps
-            val nextMsg = if (currentSteps.isNotEmpty()) {
-                currentSteps.first().instructions
-            } else {
-                "目的地に到着しました"
-            }
-            _currentInstruction.value = nextMsg
-            speak(nextMsg)
-        } else {
-            // UI上の指示を更新「150m先、右に曲がる」
-            val dist = distanceToNextTurn.toInt()
-            // 例えば、100m, 50m, 20m のタイミングで読み上げる等の工夫も可能
-            val instructionText = "${dist}メートル先、${nextStep.instructions}"
-            _currentInstruction.value = instructionText
 
-            if (dist == 100 || dist == 50) {
-                speak(instructionText)
+            if (currentSteps.isEmpty()) {
+                // 到着時
+                stopTrainingService()
+                // サービスの最終距離からポイント計算
+                val earnedPoints = (LocationTrackingService.distance.value / 100).toInt() * 10
+                _points.value = earnedPoints
+                changeArrived(true)
+            } else {
+                val nextMsg = currentSteps.first().instructions
+                _currentInstruction.value = nextMsg
+                speak("次は、$nextMsg")
             }
+        } else {
+            // 残り距離の表示更新
+            _currentInstruction.value = "${distanceToNextTurn.toInt()}m先、${nextStep.instructions}"
         }
     }
 
@@ -139,17 +178,24 @@ class MapViewModel(application: Application) : AndroidViewModel(application), Te
     fun createRoute(targetMeter: Double) {
         val startPos = currentLocation.value ?: return // 現在地がない場合は中断
         viewModelScope.launch {
-            val route = routeRepository.generateDistanceRoute(
-                startLatLng = startPos,
-                targetDistanceMeter = targetMeter,
-                apiKey = BuildConfig.MAP_API_KEY
-            )
-            route?.let {
-                _walkingRoute.value = it.points
-                _navigation.value = it.navigation
-                _currentInstruction.value = it.navigation.firstOrNull()?.instructions ?: "案内情報がありません"
-                _distance.value = it.distance.toDouble()
-                _duration.value = it.duration ?: 0
+            _isLoading.value = true
+            try {
+                val route = routeRepository.generateDistanceRoute(
+                    startLatLng = startPos,
+                    targetDistanceMeter = targetMeter,
+                    apiKey = BuildConfig.MAP_API_KEY
+                )
+                route?.let {
+                    _walkingRoute.value = it.points
+                    _navigation.value = it.navigation
+                    _currentInstruction.value = it.navigation.firstOrNull()?.instructions ?: "案内情報がありません"
+                    _distance.value = it.distance.toDouble()
+                    _duration.value = it.duration ?: 0
+                }
+            } catch (e: Exception) {
+                Log.e("MapViewModel", "Error generating route", e)
+            } finally {
+                _isLoading.value = false
             }
         }
     }
@@ -160,20 +206,39 @@ class MapViewModel(application: Application) : AndroidViewModel(application), Te
         val type = type.value ?: return // タイプがない場合は中断
 
         viewModelScope.launch {
-            // BuildConfig.MAPS_API_KEY を使用
-            val route = routeRepository.generateTimeRoute(
-                startLatLng = startPos,
-                targetTime = targetTime,
-                type = type,
-                apiKey = BuildConfig.MAP_API_KEY
-            )
-            _walkingRoute.value = route
-            Log.d("MapViewModel", "Route: $route")
+            _isLoading.value = true
+            try {
+                val route = routeRepository.generateTimeRoute(
+                    startLatLng = startPos,
+                    targetTime = targetTime,
+                    type = type,
+                    apiKey = BuildConfig.MAP_API_KEY
+                )
+                route?.let {
+                    _walkingRoute.value = it.points
+                    _navigation.value = it.navigation
+                    _currentInstruction.value = it.navigation.firstOrNull()?.instructions ?: "案内情報がありません"
+                    _distance.value = it.distance.toDouble()
+                    _duration.value = it.duration ?: 0
+                }
+            } catch (e: Exception) {
+                Log.e("MapViewModel", "Error generating route", e)
+            } finally {
+                _isLoading.value = false
+            }
         }
     }
 
     fun updateType(newType: String) {
         _type.value = newType
+    }
+
+    fun changeArrived(arrived: Boolean) {
+        _isArrived.value = arrived
+    }
+
+    fun resetGoalFlag() {
+        _isArrived.value = false
     }
 
     override fun onCleared() {

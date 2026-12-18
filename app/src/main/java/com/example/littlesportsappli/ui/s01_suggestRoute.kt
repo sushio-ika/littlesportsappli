@@ -33,11 +33,13 @@ import com.google.android.gms.maps.model.BitmapDescriptorFactory
 import com.google.maps.android.compose.*
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.JointType
+import com.google.android.gms.maps.model.LatLng
+import com.google.android.gms.maps.model.LatLngBounds
 import com.google.android.gms.maps.model.RoundCap
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MapScreen(viewModel: MapViewModel = viewModel(), navController: NavController) {
+fun MapScreen(viewModel: MapViewModel, navController: NavController) {
     val permissionGranted = rememberLocationPermissionState()   // 位置情報権限
     val location by viewModel.currentLocation.collectAsState()  // 現在地
     val routePoints by viewModel.walkingRoute.collectAsState()  // ルートのポイント
@@ -47,6 +49,7 @@ fun MapScreen(viewModel: MapViewModel = viewModel(), navController: NavControlle
     val trainingType by viewModel.type.collectAsState()
     val cameraPositionState = rememberCameraPositionState()
 
+    val isLoading by viewModel.isLoading.collectAsState()
     var isDistance by remember { mutableStateOf(true) }
     var targetValue by remember { mutableFloatStateOf(1000f) } // 距離(m) または 時間(分)
 
@@ -54,27 +57,30 @@ fun MapScreen(viewModel: MapViewModel = viewModel(), navController: NavControlle
     LaunchedEffect(permissionGranted) {
         if (permissionGranted) {
             viewModel.fetchLocation()
-            viewModel.startTracking()
         }
     }
 
-    // カメラ設定
-    LaunchedEffect(location, direction) {
-        location?.let {
+    // 現在地を取得語カメラを移動
+    LaunchedEffect(location) {
+        if (location != null) {
             cameraPositionState.animate(
-                update = CameraUpdateFactory.newCameraPosition(
-                    CameraPosition.builder()
-                        .target(it)
-                        .zoom(17f)
-                        .bearing(direction)
-                        .tilt(45f)
-                        .build()
-                ),
-                durationMs = 1000
+                CameraUpdateFactory.newCameraPosition(
+                    CameraPosition.fromLatLngZoom(location!!, 17f)
+                )
             )
         }
     }
 
+    // ルート全体が収まるようにズーム調整
+    LaunchedEffect(routePoints) {
+        if (!routePoints.isNullOrEmpty()) {
+            val boundsBuilder = LatLngBounds.builder()
+            routePoints?.forEach { boundsBuilder.include(it) }
+            cameraPositionState.animate(
+                CameraUpdateFactory.newLatLngBounds(boundsBuilder.build(), 100)
+            )
+        }
+    }
 
     val options = listOf("walk", "jog", "run")
     val typeDetails = mapOf(
@@ -174,8 +180,9 @@ fun MapScreen(viewModel: MapViewModel = viewModel(), navController: NavControlle
                         viewModel.createRoute(targetValue.toInt())
                     }
                 },
+                enabled = !isLoading
             ) {
-                Text("コース検索")
+                if (isLoading) Text("検索中...") else Text("ルートを検索")
             }
         }
 
@@ -185,9 +192,10 @@ fun MapScreen(viewModel: MapViewModel = viewModel(), navController: NavControlle
                 .fillMaxWidth()
                 .padding(16.dp)
         ) {
+            val meter = distance.toInt()
             val min = duration / 60
             val sec = duration % 60
-            Text(text = "合計距離: $distance m", modifier = Modifier.weight(1f))
+            Text(text = "合計距離: $meter m", modifier = Modifier.weight(1f))
             Text(text = "予想時間: $min 分 $sec 秒", modifier = Modifier.weight(1f))
         }
 
@@ -245,13 +253,14 @@ fun MapScreen(viewModel: MapViewModel = viewModel(), navController: NavControlle
 
         // ルート作成ボタン
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            //Button(onClick = { viewModel.createRoute(1000.0) }) { Text("1kmルート") }
-            //Button(onClick = { viewModel.createRoute(2000.0) }) { Text("2kmルート") }
             Button(
-                onClick = { navController.navigate("training") },
-                enabled = true
+                onClick = {
+                    viewModel.startTrainingService()
+                    navController.navigate("training")
+                          },
+                enabled = if (routePoints != null) true else false,
             ) {
-                Text("運動開始")
+                if (routePoints != null) Text("このルートで運動開始") else Text("ルートを指定してください")
             }
         }
     }
