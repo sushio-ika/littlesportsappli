@@ -2,6 +2,7 @@ package com.example.littlesportsappli.ui
 
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -18,9 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
@@ -33,7 +32,6 @@ import com.google.android.gms.maps.model.BitmapDescriptorFactory
 import com.google.maps.android.compose.*
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.JointType
-import com.google.android.gms.maps.model.LatLng
 import com.google.android.gms.maps.model.LatLngBounds
 import com.google.android.gms.maps.model.RoundCap
 
@@ -89,18 +87,20 @@ fun MapScreen(viewModel: MapViewModel, navController: NavController) {
         "run" to Pair("走る\n(150m/分)", R.drawable.run)
     )
 
-    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+    Column(modifier = Modifier
+        .fillMaxSize()
+        .padding(horizontal = 16.dp, vertical = 8.dp)) {
         // 距離・時間指定
         Surface(
             tonalElevation = 2.dp,
             shape = RoundedCornerShape(12.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 8.dp)
+            modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(8.dp)) {
                 // 運動種類選択ボタン
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp)) {
+                SingleChoiceSegmentedButtonRow(modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 8.dp)) {
                     options.forEachIndexed { index, label ->
                         val (displayText, icon) = typeDetails[label] ?: Pair(label, R.drawable.walk)
 
@@ -123,32 +123,26 @@ fun MapScreen(viewModel: MapViewModel, navController: NavController) {
                     }
                 }
 
+                // 距離・時間の選択
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                     SegmentedButton(
                         selected = isDistance,
-                        onClick = {
-                            isDistance = true
-                            targetValue = 1000f // 切り替え時にデフォルト値をセット
-                        },
+                        onClick = { isDistance = true; targetValue = 1000f },
                         shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2)
-                    ) { Text("距離で指定") }
+                    ) { Text("距離", style = MaterialTheme.typography.labelMedium) }
                     SegmentedButton(
                         selected = !isDistance,
-                        onClick = {
-                            isDistance = false
-                            targetValue = 20f // 切り替え時にデフォルト値をセット
-                        },
+                        onClick = { isDistance = false; targetValue = 20f },
                         shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)
-                    ) { Text("時間で指定") }
+                    ) { Text("時間", style = MaterialTheme.typography.labelMedium) }
                 }
 
-                Spacer(modifier = Modifier.height(8.dp))
-
-                // 値の表示
+                // 距離・時間値の表示
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.Center
                 ) {
                     Text(
                         text = if (isDistance) "${targetValue.toInt()} m" else "${targetValue.toInt()} 分",
@@ -156,54 +150,43 @@ fun MapScreen(viewModel: MapViewModel, navController: NavController) {
                         color = MaterialTheme.colorScheme.primary
                     )
                 }
-
                 // スライダー
                 Slider(
                     value = targetValue,
                     onValueChange = { targetValue = it },
                     valueRange = if (isDistance) 500f..5000f else 5f..120f,
                     steps = if (isDistance) 8 else 22,
-                    modifier = Modifier.padding(horizontal = 16.dp)
+                    modifier = Modifier.height(32.dp)
                 )
             }
         }
 
         // ルート検索ボタン
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            Button(
-                onClick = {
-                    if (isDistance) {
-                        // 距離指定
-                        viewModel.createRoute(targetValue.toDouble())
-                    } else {
-                        // 時間指定
-                        viewModel.createRoute(targetValue.toInt())
-                    }
-                },
-                enabled = !isLoading
-            ) {
-                if (isLoading) Text("検索中...") else Text("ルートを検索")
-            }
+        Button(
+            onClick = {
+                if (isDistance) viewModel.createRoute(targetValue.toDouble())
+                else viewModel.createRoute(targetValue.toInt())
+            },
+            enabled = !isLoading,
+            modifier = Modifier
+                .align(Alignment.CenterHorizontally)
+                .padding(vertical = 4.dp)
+        ) {
+            Text(if (isLoading) "検索中..." else "ルートを検索")
         }
 
         // 距離・時間表示
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp)
-        ) {
-            val meter = distance.toInt()
-            val min = duration / 60
-            val sec = duration % 60
-            Text(text = "合計距離: $meter m", modifier = Modifier.weight(1f))
-            Text(text = "予想時間: $min 分 $sec 秒", modifier = Modifier.weight(1f))
+        Row(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+            Text(text = "合計距離: ${distance.toInt()} m", modifier = Modifier.weight(1f))
+            Text(text = "予想時間: ${duration / 60} 分 ${duration % 60} 秒", modifier = Modifier.weight(1f))
         }
 
         // Googleマップ
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(3f / 2f) // 3:2の比率
+                //.aspectRatio(3f / 2f) // 3:2の比率
+                .weight(1f)
                 .clip(RoundedCornerShape(16.dp)) // 角を丸くする
                 .border(1.dp, Color.LightGray, RoundedCornerShape(16.dp))
         ) {
@@ -216,30 +199,13 @@ fun MapScreen(viewModel: MapViewModel, navController: NavController) {
                 ) {
                     // ルートが見つかった場合に線を描く
                     routePoints?.let { points ->
-                        Polyline(
-                            points = points,
-                            color = Color(0xFF4285F4), // Google Blue
-                            width = 16f,
-                            jointType = JointType.ROUND,
-                            startCap = RoundCap(),
-                            endCap = RoundCap()
-                        )
-
+                        Polyline(points = points, color = Color(0xFF4285F4), width = 16f, jointType = JointType.ROUND, startCap = RoundCap(), endCap = RoundCap())
                         // スタートとゴールにピンを表示
                         if (points.isNotEmpty()) {
-                            Marker(
-                                state = MarkerState(position = points.first()),
-                                title = "スタート地点",
-                                icon = BitmapDescriptorFactory
-                                    .defaultMarker(BitmapDescriptorFactory.HUE_GREEN)
-                            )
-
+                            Marker(state = MarkerState(position = points.first()), title = "スタート地点", icon = BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_GREEN))
                             // 周回ルートでない場合はゴールも表示
                             if (points.first() != points.last()) {
-                                Marker(
-                                    state = MarkerState(position = points.last()),
-                                    title = "ゴール地点"
-                                )
+                                Marker(state = MarkerState(position = points.last()), title = "ゴール地点")
                             }
                         }
                     }
@@ -249,19 +215,18 @@ fun MapScreen(viewModel: MapViewModel, navController: NavController) {
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
-
         // ルート作成ボタン
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            Button(
-                onClick = {
-                    viewModel.startTrainingService()
-                    navController.navigate("training")
-                          },
-                enabled = if (routePoints != null) true else false,
-            ) {
-                if (routePoints != null) Text("このルートで運動開始") else Text("ルートを指定してください")
-            }
+        Button(
+            onClick = {
+                viewModel.startTrainingService()
+                navController.navigate("training")
+            },
+            enabled = routePoints != null,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp, bottom = 4.dp)
+        ) {
+            Text(if (routePoints != null) "このルートで運動開始" else "ルートを指定してください")
         }
     }
 }

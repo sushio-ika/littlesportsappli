@@ -15,30 +15,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-
-// ===== 共通の部品(カード1枚) =====
-@Composable
-fun RowCard(title: String, sub: String, right: String = "") {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = 8.dp)
-    ) {
-        Row(
-            modifier = Modifier.padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(title)
-                Text(sub, fontSize = 12.sp)
-            }
-            Text(right, fontSize = 12.sp)
-        }
-    }
-}
 
 // ===== 1. ホーム画面 =====
 @Composable
@@ -170,6 +148,28 @@ fun BadgeItem(name: String, icon: ImageVector, color: Color, unlocked: Boolean) 
         Text(name, fontSize = 12.sp)
     }
 }
+
+// ===== 共通の部品(カード1枚) =====
+@Composable
+fun RowCard(title: String, sub: String, right: String = "") {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 8.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title)
+                Text(sub, fontSize = 12.sp)
+            }
+            Text(right, fontSize = 12.sp)
+        }
+    }
+}
+
 
 @Composable
 fun RewardScreen() {

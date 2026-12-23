@@ -113,9 +113,9 @@ class LocationTrackingService : Service() {
         return NotificationCompat.Builder(this, channelId)
             .setContentTitle("運動計測中")
             .setContentText(content)
-            .setSmallIcon(R.drawable.ci__house_01) // 存在するアイコンリソースを指定してください
+            .setSmallIcon(R.drawable.home)
             .setOngoing(true)
-            .setSilent(true) // 計測中の更新通知で音が鳴らないようにする
+            .setSilent(true)
             .build()
     }
 

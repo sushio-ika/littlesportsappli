@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -24,7 +23,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -163,15 +161,15 @@ fun ResultScreen(viewModel: MapViewModel, navController: NavController) {
         Button(
             onClick = {
                 viewModel.resetGoalFlag() // 到着フラグなどをリセット
-                navController.navigate("map") {
-                    popUpTo("map") { inclusive = true }
+                navController.navigate("home") {
+                    popUpTo("home") { inclusive = true }
                 }
             },
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(12.dp)
         ) {
             Icon(
-                painter = painterResource(id = R.drawable.ci__house_01),
+                painter = painterResource(id = R.drawable.home),
                 contentDescription = null,
                 modifier = Modifier.size(24.dp) // 必要に応じてサイズ調整
             )
